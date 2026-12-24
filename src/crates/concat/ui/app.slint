@@ -50,6 +50,7 @@ import {
     MissingMediaItem,
 } from "dialogs/relink.slint";
 import { ConfirmData, ConfirmDialog } from "dialogs/confirm.slint";
+import { ReplaceData, ReplaceDialog } from "dialogs/replace.slint";
 import { AccountDialog, AccountPhase, AccountSheetData } from "dialogs/account.slint";
 import { CaptionsDialog, CaptionsSheetData } from "dialogs/captions.slint";
 import { Speech, SpeechDialog, SpeechSheetData } from "dialogs/speech.slint";
@@ -1141,6 +1142,28 @@ export component App inherits Window {
         data: root.confirm;
         confirmed => { root.confirm-accepted(); }
         dismissed => { root.confirm-dismissed(); }
+    }
+
+    in property <ReplaceData> replace;
+    callback replace-source-start-changed(seconds: float);
+    callback replace-keep-effects-toggled(on: bool);
+    callback replace-confirmed();
+    callback replace-dismissed();
+
+    ReplaceDialog {
+        inset-top: root.safe-area-insets.top;
+        inset-bottom: root.safe-area-insets.bottom;
+        inset-left: root.safe-area-insets.left;
+        inset-right: root.safe-area-insets.right;
+        x: 0;
+        y: root.sheets-top;
+        width: root.width;
+        height: root.height - root.sheets-top;
+        data: root.replace;
+        source-start-changed(seconds) => { root.replace-source-start-changed(seconds); }
+        keep-effects-toggled(on) => { root.replace-keep-effects-toggled(on); }
+        confirmed => { root.replace-confirmed(); }
+        dismissed => { root.replace-dismissed(); }
     }
 
     // Signing in to the Hub, from the strip's account button, on the

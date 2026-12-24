@@ -1,0 +1,291 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Jareer Abdullah and Concat contributors
+
+import { I18n } from "../i18n.slint";
+import { Theme } from "../theme/theme.slint";
+import { Fmt } from "../util.slint";
+import { Glyph, Icon } from "../icons.slint";
+import { ActionPair, Modal } from "../primitives/modal.slint";
+
+/// State for the CapCut-style Replace Media modal dialog.
+export struct ReplaceData {
+    open: bool,
+    name: string,
+    /// True when the incoming media is a video longer than the target clip.
+    has-range: bool,
+    /// Full duration of the incoming video, in seconds.
+    media-duration: float,
+    /// Duration of the target timeline clip, in seconds.
+    clip-duration: float,
+    /// Chosen in-point in the incoming video, in seconds.
+    source-start: float,
+    /// Preview frame of the incoming media at `source-start`.
+    preview: image,
+    /// Horizontal filmstrip of the incoming video for the range selector.
+    strip: image,
+    /// Preserve the original clip's animations, keyframes, transforms, and effects.
+    keep-effects: bool,
+}
+
+/// Modal dialog shown when dropping a media item onto an existing timeline clip:
+/// previews the incoming media, lets the user pick an in-point segment when
+/// replacing with a longer video, and optionally keeps the original clip's effects.
+export component ReplaceDialog inherits Modal {
+    in property <ReplaceData> data;
+
+    callback source-start-changed(seconds: float);
+    callback keep-effects-toggled(on: bool);
+    callback confirmed();
+    callback dismissed();
+
+    open: root.data.open;
+    title: I18n.t("replace.title");
+    glyph: Glyph.film;
+    surface-width: 520px;
+
+    closed => { root.dismissed(); }
+
+    property <float> max-start: Math.max(0, root.data.media-duration - root.data.clip-duration);
+    property <float> local-start: root.data.source-start;
+
+    changed open => {
+        if (root.open) {
+            root.local-start = root.data.source-start;
+            keys.focus();
+        }
+    }
+    changed data => {
+        if (!scrub.pressed) {
+            root.local-start = root.data.source-start;
+        }
+    }
+
+    keys := FocusScope {
+        key-pressed(event) => {
+            if (event.text == Key.Escape) {
+                root.dismissed();
+                return accept;
+            }
+            if (event.text == Key.Return) {
+                root.confirmed();
+                return accept;
+            }
+            reject
+        }
+
+        VerticalLayout {
+            padding: 16px;
+            spacing: 14px;
+
+            // Incoming media preview frame.
+            Rectangle {
+                height: 220px;
+                border-radius: Theme.r;
+                background: #0c0c0e;
+                border-width: 1px;
+                border-color: Theme.line;
+                clip: true;
+
+                Image {
+                    x: 0;
+                    y: 0;
+                    width: parent.width;
+                    height: parent.height;
+                    source: root.data.preview;
+                    image-fit: contain;
+                }
+
+                if root.data.name != "": Rectangle {
+                    x: 8px;
+                    y: parent.height - self.height - 8px;
+                    width: Math.min(parent.width - 16px, name-label.preferred-width + 16px);
+                    height: 22px;
+                    border-radius: Theme.r-sm;
+                    background: #000000.with-alpha(0.68);
+
+                    name-label := Text {
+                        x: 8px;
+                        y: 0;
+                        width: parent.width - 16px;
+                        height: parent.height;
+                        text: root.data.name;
+                        color: #ffffff;
+                        font-size: Theme.fs-sm;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                }
+            }
+
+            // Video in-point / range selector (shown only when the incoming
+            // video is longer than the target timeline clip).
+            if root.data.has-range: VerticalLayout {
+                spacing: 6px;
+
+                HorizontalLayout {
+                    Text {
+                        text: Fmt.clock(root.local-start) + " – "
+                            + Fmt.clock(root.local-start + root.data.clip-duration);
+                        color: Theme.fg;
+                        font-size: Theme.fs-sm;
+                        font-family: Theme.font-technical;
+                        horizontal-stretch: 1;
+                    }
+
+                    Text {
+                        text: Fmt.clock(root.data.media-duration);
+                        color: Theme.fg-muted;
+                        font-size: Theme.fs-sm;
+                        font-family: Theme.font-technical;
+                        horizontal-stretch: 0;
+                    }
+                }
+
+                track := Rectangle {
+                    height: 44px;
+                    border-radius: Theme.r-sm;
+                    background: Theme.well;
+                    border-width: 1px;
+                    border-color: Theme.line;
+                    clip: true;
+
+                    property <float> total: Math.max(0.001, root.data.media-duration);
+                    property <length> win-w: Math.max(12px,
+                        (root.data.clip-duration / self.total) * self.width);
+                    property <length> win-x: Math.clamp(
+                        (root.local-start / self.total) * self.width,
+                        0px,
+                        Math.max(0px, self.width - self.win-w));
+
+                    if root.data.strip.width > 0: Image {
+                        x: 0;
+                        y: 0;
+                        width: parent.width;
+                        height: parent.height;
+                        source: root.data.strip;
+                        image-fit: fill;
+                    }
+
+                    // Dimmed regions outside the locked-duration selection window.
+                    Rectangle {
+                        x: 0;
+                        y: 0;
+                        width: track.win-x;
+                        height: parent.height;
+                        background: #000000.with-alpha(0.55);
+                    }
+
+                    Rectangle {
+                        x: track.win-x + track.win-w;
+                        y: 0;
+                        width: Math.max(0px, parent.width - (track.win-x + track.win-w));
+                        height: parent.height;
+                        background: #000000.with-alpha(0.55);
+                    }
+
+                    // Locked-duration selection window.
+                    Rectangle {
+                        x: track.win-x;
+                        y: 0;
+                        width: track.win-w;
+                        height: parent.height;
+                        border-radius: Theme.r-sm;
+                        border-width: 2px;
+                        border-color: Theme.accent;
+                        background: Theme.accent.with-alpha(0.14);
+
+                        Rectangle {
+                            x: 3px;
+                            y: (parent.height - self.height) / 2;
+                            width: 2px;
+                            height: 16px;
+                            border-radius: 1px;
+                            background: Theme.accent;
+                        }
+
+                        Rectangle {
+                            x: parent.width - 5px;
+                            y: (parent.height - self.height) / 2;
+                            width: 2px;
+                            height: 16px;
+                            border-radius: 1px;
+                            background: Theme.accent;
+                        }
+                    }
+
+                    scrub := TouchArea {
+                        mouse-cursor: ew-resize;
+
+                        function pick(mx: length) {
+                            let avail-px = Math.max(1px, track.width - track.win-w);
+                            let centered = Math.clamp(mx - track.win-w / 2, 0px, avail-px);
+                            let frac = centered / avail-px;
+                            let next = Math.clamp(frac * root.max-start, 0, root.max-start);
+                            root.local-start = next;
+                            root.source-start-changed(next);
+                        }
+
+                        pointer-event(event) => {
+                            if (event.kind == PointerEventKind.down
+                                && event.button == PointerEventKind.left) {
+                                self.pick(self.mouse-x);
+                            }
+                        }
+                        moved => {
+                            if (self.pressed) {
+                                self.pick(self.mouse-x);
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Checkbox: "Use the original video's effect" (checked by default).
+            TouchArea {
+                height: 28px;
+                mouse-cursor: pointer;
+                clicked => { root.keep-effects-toggled(!root.data.keep-effects); }
+
+                HorizontalLayout {
+                    spacing: 10px;
+                    alignment: start;
+
+                    VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 16px;
+                            height: 16px;
+                            border-radius: Theme.r-xs;
+                            background: root.data.keep-effects ? Theme.accent : Theme.field;
+                            border-width: 1px;
+                            border-color: root.data.keep-effects ? Theme.accent : Theme.line-strong;
+
+                            if root.data.keep-effects: Icon {
+                                x: (parent.width - self.width) / 2;
+                                y: (parent.height - self.height) / 2;
+                                glyph: Glyph.check;
+                                size: 11px;
+                                tint: Theme.accent-ink;
+                            }
+                        }
+                    }
+
+                    Text {
+                        text: I18n.t("replace.useOriginalEffects");
+                        color: Theme.fg;
+                        font-size: Theme.fs;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+
+            ActionPair {
+                cancel-label: I18n.t("common.cancel");
+                action-label: I18n.t("replace.title");
+                calm: true;
+                cancel => { root.dismissed(); }
+                act => { root.confirmed(); }
+            }
+        }
+    }
+}

@@ -773,6 +773,25 @@ pub struct DropPlan {
     pub start: f32,
     pub duration: f32,
     pub row: i32,
+    /// Non-empty when dragging over an existing clip to replace its media.
+    pub replace_clip_id: Option<String>,
+    /// True when the hover came from an external OS file drag.
+    pub external: bool,
+}
+
+/// State for the CapCut-style Replace Media modal dialog.
+pub struct ReplacePrompt {
+    pub token: u64,
+    pub clip_id: String,
+    pub file: model::Media,
+    pub clip_duration: f64,
+    pub media_duration: f64,
+    pub has_range: bool,
+    pub source_start: f64,
+    pub keep_effects: bool,
+    pub preview: slint::Image,
+    pub strip: slint::Image,
+    pub frame_seq: u64,
 }
 
 /// Every model the window is handed, kept for its lifetime rather than
@@ -1176,6 +1195,8 @@ pub struct Studio {
     lost_look: Option<project_files::LostLook>,
     /// What the confirmation sheet is asking about, while it is up.
     pub confirm: Option<Confirm>,
+    /// CapCut-style Replace Media modal state when dropping media onto a clip.
+    pub replace_prompt: Option<ReplacePrompt>,
     /// The clip whose incoming transition is selected, while no clip is:
     /// a transition is picked on its own, not as part of the clip it rides
     /// into. Read through [`Studio::selected_transition`], which holds it
@@ -3083,6 +3104,7 @@ impl Studio {
             unread_pending: None,
             lost_look: None,
             confirm: None,
+            replace_prompt: None,
             transition_selected: None,
             preview_full: false,
             full_screen_shown: false,

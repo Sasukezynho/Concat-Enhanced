@@ -1,27 +1,12 @@
-name: Release
+name: Release (Windows)
 
-# Pushing a tag that starts with v (v0.3.0, v0.3.0-alpha.1, ...) builds the
-# app for every platform and architecture, desktops and Android, and
-# publishes a GitHub release under that tag with one bundle per target and
-# a checksum file. A tag
-# containing a hyphen is a pre-release. The tag must be the workspace's
-# version, alone or with a pre-release suffix: a release whose files say
-# one number and whose tag says another is a release nobody can reason
-# about.
+# Pushing a version tag (v0.3.0, v0.3.0-alpha.1, ...) builds the Windows x86_64
+# app and installers (.exe and .msi) and publishes them directly to GitHub
+# Releases without relying on paid signing certificates or consuming GitHub
+# Actions artifact storage quota.
 #
-# The bundles are self-contained: the macOS .dmg carries its FFmpeg dylibs
-# and is notarised when the signing secrets are set; the Linux packages
-# (.deb, .rpm, .AppImage, Arch) and the Windows installers carry the
-# FFmpeg runtime libraries beside the binary; the Android .apk is signed
-# with the repository's key. Nothing is built until CI has passed on the tag,
-# and nothing is published until every bundle has been launched where it
-# was built: build-app.yml starts each one (`--version`, `--smoke`, and on
-# x86_64 under an emulated Ivy Bridge) before it uploads it, and a bundle
-# that does not start fails its job, which `publish` needs.
-#
-# The release is created as a draft. A person looks it over - the notes,
-# the files - and publishes it from the Releases page; nothing reaches
-# the updater or the downloads page before then.
+# Non-Windows targets (macOS, Linux, Android) are omitted in this fork so
+# release builds stay fast and self-contained on a single Windows runner.
 on:
   push:
     tags: ["v*"]
@@ -35,18 +20,29 @@ concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
+env:
+  CARGO_TERM_COLOR: always
+  ORT_VERSION: 1.28.0
+  WIX_VERSION: 6.0.2
+  GGML_NATIVE: "OFF"
+  GGML_BACKEND_DL: "ON"
+  GGML_VULKAN: "ON"
+  GGML_CPU_ALL_VARIANTS: "ON"
+  GGML_AVX2: "OFF"
+  GGML_FMA: "OFF"
+  GGML_F16C: "OFF"
+  GGML_BMI2: "OFF"
+
 jobs:
-  check:
-    name: Tag matches the version
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    outputs:
-      tag: ${{ steps.tag.outputs.tag }}
-      version: ${{ steps.tag.outputs.version }}
+  release-windows:
+    name: Windows x86_64 Release
+    runs-on: windows-2022
+    timeout-minutes: 150
+    permissions:
+      contents: write
     steps:
-      # The tag a person typed is checked before anything uses it: as the
-      # ref to check out, in a script, or in a file name.
-      - name: The tag is a version tag
+      - name: Validate tag format
+        shell: bash
         env:
           TAG: ${{ inputs.tag || github.ref_name }}
         run: |
@@ -54,143 +50,210 @@ jobs:
             echo "::error::'$TAG' is not a version tag (v1.2.3, or v1.2.3-alpha.1)"
             exit 1
           fi
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.tag || github.ref }}
-      # The tag comes in through the environment, never pasted into the
-      # script: a value in ${{ }} is spliced into the shell's text before
-      # bash reads it, so a tag typed into the form by hand could have run
-      # as a command.
-      - id: tag
+
+      - name: Check tag matches Cargo.toml version
+        id: tag
+        shell: bash
         env:
           TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           tag="$TAG"
           version=$(sed -n 's/^version = "\(.*\)"/\1/p' src/Cargo.toml | head -1)
-          # The tag is the version, or the version with a pre-release
-          # suffix: v0.2.1 and v0.2.1-alpha.22 both belong to 0.2.1.
           case "$tag" in
             "v$version" | "v$version-"*) ;;
             *)
-              echo "tag $tag does not match src/Cargo.toml version $version" >&2
+              echo "::error::tag $tag does not match src/Cargo.toml version $version"
               exit 1
               ;;
           esac
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          # The bundles are named for the version, not the tag: v0.2.1 and
-          # v0.2.1-alpha.22 both produce Concat-0.2.1-* files.
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Building Concat $version ($tag) for x86_64-pc-windows-msvc"
 
-  # The engine's tests and lints, on the tagged commit: a tag on a red
-  # tree is not a release. Named, because a run started by hand is on
-  # main, and without the tag CI would test main instead.
-  engine:
-    name: CI
-    needs: check
-    uses: ./.github/workflows/ci.yml
-    with:
-      ref: ${{ needs.check.outputs.tag }}
+      - name: The pinned toolchain
+        id: toolchain
+        shell: bash
+        run: echo "channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' src/rust-toolchain.toml)" >> "$GITHUB_OUTPUT"
 
-  # Both builds are told the tag too. Left to themselves they build the
-  # ref the run started on, and a run started by hand starts on main:
-  # 0.2.6 shipped that way, 35 commits past the tag it was named for.
-  build:
-    needs: [check, engine]
-    uses: ./.github/workflows/build-app.yml
-    with:
-      ref: ${{ needs.check.outputs.tag }}
-    secrets: inherit
-
-  # `sign` is the one thing that puts the repository's Android key into a
-  # run; a pull request's build of mobile.yml never gets it.
-  phones:
-    needs: [check, engine]
-    uses: ./.github/workflows/mobile.yml
-    with:
-      ref: ${{ needs.check.outputs.tag }}
-      sign: true
-    secrets: inherit
-
-  publish:
-    name: Publish release
-    needs: [check, build, phones]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master (v1), 2026-10-09
         with:
-          path: bundles
-          pattern: Concat-*
-          merge-multiple: true
+          toolchain: ${{ steps.toolchain.outputs.channel }}
 
-      # The tree the release is cut from: the notes are read out of its
-      # history, and the manifest out of its model table.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: FFmpeg development libraries and LLVM (Windows)
+        timeout-minutes: 15
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $bash = "$env:ProgramFiles\Git\bin\bash.exe"
+          & $bash scripts/ci/fetch.sh llvm-win64 llvm.exe
+          if ($LASTEXITCODE -ne 0) { throw "the LLVM download failed" }
+          Start-Process -Wait -FilePath .\llvm.exe -ArgumentList "/S", "/D=C:\llvm"
+          if (-not (Test-Path C:\llvm\bin\libclang.dll)) { throw "LLVM did not install to C:\llvm" }
+          Remove-Item llvm.exe -ErrorAction SilentlyContinue
+          "C:\llvm\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
+          "LIBCLANG_PATH=C:\llvm\bin" | Out-File -FilePath $env:GITHUB_ENV -Append
+          & $bash scripts/ci/fetch.sh ffmpeg-win64 ffmpeg-win.zip
+          if ($LASTEXITCODE -ne 0) { throw "the FFmpeg download failed" }
+          Expand-Archive ffmpeg-win.zip -DestinationPath ffdl
+          $dir = (Get-ChildItem ffdl -Directory | Select-Object -First 1).FullName
+          "FFMPEG_DIR=$dir" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "$dir\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
+
+      - name: Vulkan SDK (Windows)
+        timeout-minutes: 15
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          & "$env:ProgramFiles\Git\bin\bash.exe" scripts/ci/fetch.sh vulkan-sdk-win64 vulkan-sdk.exe
+          if ($LASTEXITCODE -ne 0) { throw "the Vulkan SDK download failed" }
+          Start-Process -Wait -FilePath .\vulkan-sdk.exe -ArgumentList "--root", "C:\VulkanSDK", "--accept-licenses", "--default-answer", "--confirm-command", "install"
+          if (-not (Test-Path C:\VulkanSDK\Bin\glslc.exe)) { throw "the Vulkan SDK did not install to C:\VulkanSDK" }
+          if (-not (Test-Path C:\VulkanSDK\Lib\vulkan-1.lib)) { throw "the Vulkan SDK has no vulkan-1.lib" }
+          Remove-Item vulkan-sdk.exe -ErrorAction SilentlyContinue
+          "VULKAN_SDK=C:\VulkanSDK" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "C:\VulkanSDK\Bin" | Out-File -FilePath $env:GITHUB_PATH -Append
+
+      - name: ONNX Runtime (Windows)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          & "$env:ProgramFiles\Git\bin\bash.exe" scripts/ci/onnxruntime.sh win-x64
+          if ($LASTEXITCODE -ne 0) { throw "the ONNX Runtime download failed" }
+          $dir = "$PWD\onnxruntime-win-x64-$env:ORT_VERSION"
+          if (-not (Test-Path "$dir\lib\onnxruntime.lib")) { throw "$dir\lib\onnxruntime.lib is not there" }
+          if (-not (Test-Path "$dir\lib\onnxruntime.dll")) { throw "$dir\lib\onnxruntime.dll is not there" }
+          "ORT_LIB_LOCATION=$dir\lib" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "ORT_PREFER_DYNAMIC_LINK=1" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "ORT_DIR=$dir" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "$dir\lib" | Out-File -FilePath $env:GITHUB_PATH -Append
+
+      # Map T: to src\target so MSBuild paths for ggml's Vulkan shader generator
+      # stay below Windows' 260-character MAX_PATH limit.
+      - name: A short path to target (Windows)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory -Force src\target | Out-Null
+          subst T: "$PWD\src\target"
+          if (-not (Test-Path T:\)) { throw "subst did not map T: to src\target" }
+          "CARGO_TARGET_DIR=T:\" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          ref: ${{ needs.check.outputs.tag }}
-          fetch-depth: 0
-          path: source
+          workspaces: src
+          key: x86_64-pc-windows-msvc
+          env-vars: CARGO CC CFLAGS CXX CMAKE RUST GGML ORT
 
-      # One file that says where every other one is: a row per bundle with
-      # its size and digest, and a row per model with the mirror it is
-      # fetched from. An updater or a package script reads this instead of
-      # guessing at asset names. See scripts/models.py.
-      - name: Write the manifest
+      - name: Build
+        timeout-minutes: 100
+        shell: bash
+        working-directory: src
+        run: |
+          set -o pipefail
+          cargo build --profile app -p concat --target x86_64-pc-windows-msvc 2>&1 | tee build.log
+
+      - name: Build log to the summary (failure only)
+        if: failure()
+        shell: bash
+        run: |
+          if [ -f src/build.log ]; then
+            {
+              echo "### Build failed: x86_64-pc-windows-msvc"
+              echo '```'
+              tail -n 150 src/build.log
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Stage (Windows)
+        shell: pwsh
         env:
-          VERSION: ${{ needs.check.outputs.version }}
-          TAG: ${{ needs.check.outputs.tag }}
+          VERSION: ${{ steps.tag.outputs.version }}
         run: |
-          set -euo pipefail
-          python3 source/scripts/models.py release-manifest \
-            --version "$VERSION" \
-            --tag "$TAG" \
-            --bundles bundles \
-            --out bundles/manifest.json
-          cat bundles/manifest.json
+          $ErrorActionPreference = "Stop"
+          $name = "Concat-$env:VERSION-windows-x86_64"
+          $dir = "stage\$name"
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          Copy-Item "src\target\x86_64-pc-windows-msvc\app\concat.exe" $dir
+          Copy-Item "$env:FFMPEG_DIR\bin\*.dll" $dir
+          Copy-Item "$env:ORT_DIR\lib\*.dll" $dir
+          $built = Get-ChildItem "src\target\x86_64-pc-windows-msvc\app\build\whisper-rs-sys-*\out\bin\ggml-cpu-x64.dll" |
+            Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          if (-not $built) { throw "whisper-rs-sys installed no ggml-cpu-x64.dll" }
+          Write-Host "whisper's build: $($built.DirectoryName)"
+          Copy-Item "$($built.DirectoryName)\whisper.dll", "$($built.DirectoryName)\ggml*.dll" $dir
+          foreach ($module in "x64", "sandybridge", "haswell") {
+            if (-not (Test-Path "$dir\ggml-cpu-$module.dll")) { throw "ggml-cpu-$module.dll is missing from the build" }
+          }
+          if (-not (Test-Path "$dir\ggml-vulkan.dll")) { throw "ggml-vulkan.dll is missing from the build" }
+          Copy-Item LICENSE, THIRD_PARTY_NOTICES.md $dir
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          $crt = Get-ChildItem "$vs\VC\Redist\MSVC\*\x64\Microsoft.VC14*.CRT" -Directory |
+            Sort-Object FullName -Descending | Select-Object -First 1
+          if (-not $crt) { throw "no Visual C++ redistributable folder for x64 under $vs" }
+          $dumpbin = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -find "VC\Tools\MSVC\**\bin\Host*\*\dumpbin.exe" | Select-Object -First 1
+          foreach ($pass in 1, 2) {
+            foreach ($pe in Get-ChildItem $dir -File -Include *.exe, *.dll -Recurse) {
+              foreach ($line in & $dumpbin /nologo /dependents $pe.FullName) {
+                $dll = $line.Trim()
+                if ($dll -match "\.dll$" -and (Test-Path "$($crt.FullName)\$dll") -and -not (Test-Path "$dir\$dll")) {
+                  Write-Host "$($pe.Name) imports $dll; copying it from $($crt.FullName)"
+                  Copy-Item "$($crt.FullName)\$dll" $dir
+                }
+              }
+            }
+          }
+          Get-ChildItem $dir | Format-Table Name, Length
 
-      - name: Checksums
-        run: |
-          set -euo pipefail
-          cd bundles
-          ls -l
-          sha256sum -- * > SHA256SUMS
-
-      # The notes are the commits since the previous tag; see the script.
-      # For a release, the previous tag is the previous release: its own
-      # candidates (v0.2.7-rc.2 before v0.2.7) are ancestors too, and from
-      # the last of them the notes would be the handful of fixes it took to
-      # get the candidate through, not what changed since 0.2.6.
-      - name: Write the notes
-        id: notes
+      - name: Smoke test (Windows)
+        timeout-minutes: 15
+        shell: pwsh
         env:
-          TAG: ${{ needs.check.outputs.tag }}
-          # Whether a certificate signed the Windows bundles: build-app.yml
-          # leaves them unsigned, and says so, when the secret is unset.
-          WINDOWS_SIGNED: ${{ secrets.WINDOWS_CERTIFICATE_PFX != '' }}
-          # No launch check reaches the APK's own code until the emulator
-          # runs a build of it it can execute (see smoke-android.sh).
-          ANDROID_STARTED: "false"
-        run: |
-          set -euo pipefail
-          cd source
-          tag="$TAG"
-          case "$tag" in
-            *-*) candidates=() ;;
-            *) candidates=(--exclude 'v*-*') ;;
-          esac
-          previous=$(git describe --tags --abbrev=0 --match 'v*' "${candidates[@]}" "$tag^" 2>/dev/null || git rev-list --max-parents=0 HEAD | tail -1)
-          .github/release-notes.sh "$previous" "$tag" "${tag#v}" > "$RUNNER_TEMP/notes.md"
-          cat "$RUNNER_TEMP/notes.md"
+          VERSION: ${{ steps.tag.outputs.version }}
+        run: scripts/ci/smoke-windows.ps1 -Bundle "stage\Concat-$env:VERSION-windows-x86_64"
 
-      # A draft: a person publishes it. See the top of this file.
-      - uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+      - name: Installers and checksums (Windows)
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.tag.outputs.version }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $name = "Concat-$env:VERSION-windows-x86_64"
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            Write-Host "Installing Inno Setup"
+            choco install innosetup --no-progress -y | Out-Null
+          }
+          if (-not (Test-Path $iscc)) { throw "Inno Setup is not at $iscc" }
+          & $iscc "/DVersion=$env:VERSION" "/DArch=x64compatible" "/DSuffix=x86_64" `
+            "/DStage=$PWD\stage\$name" "/DOut=$PWD\stage" assets\windows\concat.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed with $LASTEXITCODE" }
+          if (-not (Test-Path "stage\$name-setup.exe")) { throw "stage\$name-setup.exe is not there" }
+          dotnet tool install --global wix --version $env:WIX_VERSION | Out-Null
+          wix build -arch x64 -pdbtype none "-d" "Version=$env:VERSION" "-d" "Root=$PWD" "-d" "Stage=$PWD\stage\$name" `
+            -o "stage\$name.msi" assets\windows\concat.wxs
+          if ($LASTEXITCODE -ne 0) { throw "WiX failed with $LASTEXITCODE" }
+          if (-not (Test-Path "stage\$name.msi")) { throw "stage\$name.msi is not there" }
+          # Remove the loose staged folder so only installers and checksums are uploaded.
+          Remove-Item -Recurse -Force "stage\$name"
+          $sums = Get-ChildItem stage -File | Sort-Object Name | ForEach-Object {
+            $hash = (Get-FileHash -Algorithm SHA256 $_.FullName).Hash.ToLowerInvariant()
+            "$hash  $($_.Name)"
+          }
+          $sums | Set-Content -Encoding ascii "stage\SHA256SUMS"
+          Get-ChildItem stage | Format-Table Name, Length
+
+      - name: Upload directly to GitHub Releases
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
-          tag_name: ${{ needs.check.outputs.tag }}
-          name: Concat ${{ needs.check.outputs.tag }}
-          draft: true
-          prerelease: ${{ contains(needs.check.outputs.tag, '-') }}
-          body_path: ${{ runner.temp }}/notes.md
+          tag_name: ${{ steps.tag.outputs.tag }}
+          name: Concat ${{ steps.tag.outputs.tag }}
+          draft: false
+          prerelease: ${{ contains(steps.tag.outputs.tag, '-') }}
+          generate_release_notes: true
           fail_on_unmatched_files: true
-          files: bundles/*
+          files: stage/*

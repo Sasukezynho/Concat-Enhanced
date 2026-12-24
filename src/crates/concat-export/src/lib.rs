@@ -3854,6 +3854,7 @@ mod tests {
                         len: long(1.0),
                     }),
                     repeat: None,
+                    combo: None,
                 }),
                 ..ItemPatch::default()
             },

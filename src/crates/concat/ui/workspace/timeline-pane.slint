@@ -239,6 +239,7 @@ export component TimelinePane inherits Rectangle {
     /// video under the fold - as the phone did until 1e683882.
     property <length> at: Math.max(0px,
         root.overflow - Math.min(root.overflow, root.track-scroll));
+    changed at => { Editor.lanes-track-scroll = self.at / 1px; }
 
     // The preview axis button's menu. Hosted here and not in the tray,
     // because the surface a ContextMenu opens into is the element it is:
@@ -612,8 +613,31 @@ export component TimelinePane inherits Rectangle {
                 zoomed(factor, anchor) => { root.zoom(factor, anchor); }
                 // How wide the lanes are decides which clips Rust sends;
                 // reported as it changes, and once at first layout.
-                changed width => { root.lanes-resized(self.width / 1px); }
-                init => { root.lanes-resized(self.width / 1px); }
+                changed width => {
+                    Editor.lanes-abs-x = self.absolute-position.x;
+                    Editor.lanes-abs-y = self.absolute-position.y;
+                    Editor.lanes-abs-w = self.width;
+                    Editor.lanes-abs-h = self.height;
+                    Editor.lanes-track-scroll = root.at / 1px;
+                    root.lanes-resized(self.width / 1px);
+                }
+                changed height => {
+                    Editor.lanes-abs-x = self.absolute-position.x;
+                    Editor.lanes-abs-y = self.absolute-position.y;
+                    Editor.lanes-abs-h = self.height;
+                }
+                changed absolute-position => {
+                    Editor.lanes-abs-x = self.absolute-position.x;
+                    Editor.lanes-abs-y = self.absolute-position.y;
+                }
+                init => {
+                    Editor.lanes-abs-x = self.absolute-position.x;
+                    Editor.lanes-abs-y = self.absolute-position.y;
+                    Editor.lanes-abs-w = self.width;
+                    Editor.lanes-abs-h = self.height;
+                    Editor.lanes-track-scroll = root.at / 1px;
+                    root.lanes-resized(self.width / 1px);
+                }
             }
 
             // Across the bottom of the lanes: where the view is along the

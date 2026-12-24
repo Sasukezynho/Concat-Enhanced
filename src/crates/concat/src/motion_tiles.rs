@@ -5,7 +5,7 @@
 //! entrance, exit and loop sampled a thirtieth of a second apart, so a card
 //! moves exactly as a clip given that move will.
 
-use concat_core::motion::{Cycle, Move, Pose};
+use concat_core::motion::{Combo, Cycle, Move, Pose};
 use slint::{ComponentHandle, ModelRc, VecModel};
 
 use crate::ui::{App, MotionPose, MotionTile, MotionTiles};
@@ -58,6 +58,12 @@ fn looping(kind: Cycle) -> MotionTile {
     tile(frames, kind.pose(0.3, 1.0))
 }
 
+/// A combo preset's card: played across its full normalized length.
+fn comboing(kind: Combo) -> MotionTile {
+    let frames = (0..=60).map(|i| kind.pose(i as f64 / 60.0, 1.0)).collect();
+    tile(frames, kind.pose(0.15, 1.0))
+}
+
 /// Gives the panel its cards; once, at start.
 pub(crate) fn install(app: &App) {
     let tiles = app.global::<MotionTiles>();
@@ -65,4 +71,5 @@ pub(crate) fn install(app: &App) {
     tiles.set_enter(list(Move::ALL.into_iter().map(entering).collect()));
     tiles.set_exit(list(Move::ALL.into_iter().map(leaving).collect()));
     tiles.set_cycle(list(Cycle::ALL.into_iter().map(looping).collect()));
+    tiles.set_combo(list(Combo::ALL.into_iter().map(comboing).collect()));
 }

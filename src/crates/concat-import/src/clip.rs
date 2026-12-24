@@ -549,11 +549,35 @@ fn motion(build: &mut Build, place: &str, value: &Value, kept: &mut Kept) -> Mot
         }
         None => None,
     };
+    let combo = match m.object("combo") {
+        Some(value) => {
+            let mut v = Fields::of(value);
+            match v.str("kind").map(str::to_owned) {
+                Some(name) => {
+                    let seconds = v.f64_or("seconds", 2.0);
+                    let amount = v.f64_or("amount", 1.0);
+                    let combo = Loop {
+                        name,
+                        lap: length(build, place, "combo", seconds),
+                        amount: build.within(place, "combo amount", amount, 0.0, 2.0),
+                    };
+                    kept.rest("motion/combo", &v);
+                    Some(combo)
+                }
+                None => {
+                    kept.keep("motion", "combo", value.clone());
+                    None
+                }
+            }
+        }
+        None => None,
+    };
     kept.rest("motion", &m);
     Motion {
         enter,
         exit,
         repeat,
+        combo,
     }
 }
 

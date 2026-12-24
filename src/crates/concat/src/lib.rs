@@ -106,6 +106,48 @@ use panes::voiceover::VoiceoverMsg;
 use studio::{ASPECTS, Models, OUTPUTS, RATES, SIZES, Studio};
 use ui::*;
 
+/// The visual media files (video and image) offered by Replace Media.
+pub(crate) const VISUAL_MEDIA_EXTENSIONS: &[&str] = &[
+    "mp4", "mov", "mkv", "webm", "avi", "m4v", "mts", "m2ts", "png", "jpg", "jpeg", "webp", "gif",
+    "bmp", "tif", "tiff", "svg",
+];
+
+/// Returns `(clip_id, path)` when a single external OS visual media file is
+/// hovered or dropped over an unlocked visual media clip on the timeline.
+fn external_replace_target(
+    studio: &Studio,
+    app: &App,
+    paths: &[std::path::PathBuf],
+    cx: f32,
+    cy: f32,
+) -> Option<(String, std::path::PathBuf)> {
+    if studio.on_start || studio.session.is_none() || paths.len() != 1 {
+        return None;
+    }
+    let path = &paths[0];
+    let ext = path.extension()?.to_str()?;
+    if !VISUAL_MEDIA_EXTENSIONS
+        .iter()
+        .any(|candidate| candidate.eq_ignore_ascii_case(ext))
+    {
+        return None;
+    }
+    let editor = app.global::<Editor>();
+    let x = editor.get_lanes_abs_x();
+    let y = editor.get_lanes_abs_y();
+    let w = editor.get_lanes_abs_w();
+    let h = editor.get_lanes_abs_h();
+    let ruler = 28.0_f32;
+    if cx < x || cx > x + w || cy < y + ruler || cy > y + h {
+        return None;
+    }
+    let seconds = studio.lanes.scroll_left + (cx - x) * studio.lanes.seconds_per_pixel;
+    let stack_y = (cy - (y + ruler)) + editor.get_lanes_track_scroll();
+    let row = studio.row_at(stack_y);
+    let clip_id = studio.replace_target_at(seconds, row)?;
+    Some((clip_id, path.clone()))
+}
+
 /// The media files offered by the Import dialog.
 const IMPORT_MEDIA_EXTENSIONS: &[&str] = &[
     "mp4", "mov", "mkv", "webm", "avi", "m4v", "mts", "m2ts", "mp3", "wav", "aac", "m4a", "flac",
@@ -365,10 +407,14 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
     // dropped file gets the same probe, the same failure notice, and the
     // same "no project open yet" no-op that a picked one does.
     let gpu = platform::select_backend(
-        |paths| {
+        |paths, cursor| {
             Shell::with(|shell, app| {
                 {
                     let mut studio = shell.studio.borrow_mut();
+                    studio.drop = None;
+                    let target = cursor.and_then(|(cx, cy)| {
+                        external_replace_target(&studio, app, &paths, cx, cy)
+                    });
                     // Sound files dropped while the library shows its
                     // Audio page go into the user's own sounds, as its
                     // Import would take them; anything else, or the page
@@ -381,6 +427,8 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
                         // import into: a dropped project opens, and media
                         // starts one.
                         studio.handle(Msg::Start(StartMsg::Dropped(paths)));
+                    } else if let Some((clip_id, path)) = target {
+                        studio.open_replace_prompt_for_path(&clip_id, path);
                     } else if to_library {
                         studio.handle(Msg::Sounds(SoundsMsg::Import(paths)));
                     } else {
@@ -389,6 +437,38 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
                 }
                 shell.studio.borrow_mut().refresh_art();
                 shell.studio.borrow().publish(&app, &shell.models);
+            });
+        },
+        |hover| {
+            Shell::with(|shell, app| {
+                let mut changed = false;
+                {
+                    let mut studio = shell.studio.borrow_mut();
+                    let next = hover.and_then(|(paths, cursor)| {
+                        let (cx, cy) = cursor?;
+                        let (clip_id, path) = external_replace_target(&studio, app, &paths, cx, cy)?;
+                        Some(studio::DropPlan {
+                            kind: ClipKind::Video,
+                            label: path
+                                .file_name()
+                                .map(|n| n.to_string_lossy().into_owned())
+                                .unwrap_or_default(),
+                            media: String::new(),
+                            start: 0.0,
+                            duration: 0.0,
+                            row: 0,
+                            replace_clip_id: Some(clip_id),
+                            external: true,
+                        })
+                    });
+                    if next.is_some() || studio.drop.as_ref().is_some_and(|d| d.external) {
+                        studio.drop = next;
+                        changed = true;
+                    }
+                }
+                if changed {
+                    shell.studio.borrow().publish(&app, &shell.models);
+                }
             });
         },
         // A press anywhere but the field being typed into takes the focus
@@ -1448,7 +1528,13 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
         state.drop = None;
         let row = state.row_at(y);
         if let Some(plan) = state.plan(payload.as_str(), seconds, row) {
-            state.place(&plan);
+            if let Some(clip_id) = plan.replace_clip_id.as_deref()
+                && let Some(media_id) = doc_view::parse::<concat_doc::model::MediaId>(&plan.media)
+            {
+                state.open_replace_prompt_for_media(clip_id, media_id);
+            } else {
+                state.place(&plan);
+            }
         }
     }));
     editor.on_band_selected(on_lanes!(
@@ -2408,6 +2494,22 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
     }));
     app.on_confirm_dismissed(on_window!(|state| {
         state.confirm = None;
+    }));
+
+    // ── Replace Media modal ──
+    app.on_replace_source_start_changed(on_window!(|state, seconds: f32| {
+        state.replace_prompt_set_start(seconds);
+    }));
+    app.on_replace_keep_effects_toggled(on_window!(|state, on: bool| {
+        if let Some(prompt) = state.replace_prompt.as_mut() {
+            prompt.keep_effects = on;
+        }
+    }));
+    app.on_replace_confirmed(on_window!(|state| {
+        state.replace_prompt_confirm();
+    }));
+    app.on_replace_dismissed(on_window!(|state| {
+        state.replace_prompt = None;
     }));
 
     // ── the account ──

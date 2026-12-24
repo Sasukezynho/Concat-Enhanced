@@ -199,7 +199,9 @@ fn reapply_ui_scale(delay: std::time::Duration) {
 /// again (see `focus_event`).
 struct DropHandler {
     pending: Vec<PathBuf>,
-    on_dropped: Box<dyn Fn(Vec<PathBuf>)>,
+    hovered: Vec<PathBuf>,
+    on_dropped: Box<dyn Fn(Vec<PathBuf>, Option<(f32, f32)>)>,
+    on_hovered: Box<dyn Fn(Option<(Vec<PathBuf>, Option<(f32, f32)>)>)>,
     /// Paths a Wayland drop delivered, from the listener's thread.
     arrived: std::sync::Arc<std::sync::Mutex<Vec<PathBuf>>>,
     /// The Wayland listener, once the window is up and is a Wayland one;
@@ -268,14 +270,17 @@ fn edge_cursor(edge: ResizeDirection) -> CursorIcon {
 
 impl DropHandler {
     fn new(
-        on_dropped: impl Fn(Vec<PathBuf>) + 'static,
+        on_dropped: impl Fn(Vec<PathBuf>, Option<(f32, f32)>) + 'static,
+        on_hovered: impl Fn(Option<(Vec<PathBuf>, Option<(f32, f32)>)>) + 'static,
         on_pressed_away: impl Fn() + 'static,
         on_focus_gained: impl Fn() + 'static,
         on_exiting: impl Fn() + 'static,
     ) -> Self {
         Self {
             pending: Vec::new(),
+            hovered: Vec::new(),
             on_dropped: Box::new(on_dropped),
+            on_hovered: Box::new(on_hovered),
             arrived: Default::default(),
             wayland: None,
             wayland_tried: false,
@@ -434,13 +439,28 @@ impl CustomApplicationHandler for DropHandler {
         self.focus_event(event);
         match event {
             WindowEvent::ScaleFactorChanged { .. } => reapply_ui_scale(std::time::Duration::ZERO),
-            WindowEvent::DroppedFile(path) => self.pending.push(path.clone()),
+            WindowEvent::HoveredFile(path) => {
+                self.hovered.push(path.clone());
+                (self.on_hovered)(Some((self.hovered.clone(), self.cursor)));
+            }
+            WindowEvent::HoveredFileCancelled => {
+                self.hovered.clear();
+                (self.on_hovered)(None);
+            }
+            WindowEvent::DroppedFile(path) => {
+                self.hovered.clear();
+                (self.on_hovered)(None);
+                self.pending.push(path.clone());
+            }
             WindowEvent::CursorMoved { position, .. } => {
                 let scale = slint_window
                     .map(|window| f64::from(window.scale_factor()))
                     .or_else(|| winit_window.map(|window| window.scale_factor()))
                     .unwrap_or(1.0);
                 self.cursor = Some(((position.x / scale) as f32, (position.y / scale) as f32));
+                if !self.hovered.is_empty() {
+                    (self.on_hovered)(Some((self.hovered.clone(), self.cursor)));
+                }
                 if let Some(window) = winit_window.filter(|_| self.edges) {
                     let size = window.inner_size();
                     let edge = (window.is_resizable()
@@ -498,7 +518,7 @@ impl CustomApplicationHandler for DropHandler {
             self.pending.append(&mut arrived);
         }
         if !self.pending.is_empty() {
-            (self.on_dropped)(std::mem::take(&mut self.pending));
+            (self.on_dropped)(std::mem::take(&mut self.pending), self.cursor);
         }
         EventResult::Propagate
     }
@@ -574,7 +594,8 @@ pub fn no_graphics_driver() -> bool {
 /// from a file dialog of the app's own - and never as it loses it: the
 /// moment to look again for media moved or deleted while they were away.
 pub fn select_backend(
-    on_files_dropped: impl Fn(Vec<PathBuf>) + 'static,
+    on_files_dropped: impl Fn(Vec<PathBuf>, Option<(f32, f32)>) + 'static,
+    on_files_hovered: impl Fn(Option<(Vec<PathBuf>, Option<(f32, f32)>)>) + 'static,
     on_pressed_away: impl Fn() + 'static,
     on_focus_gained: impl Fn() + 'static,
     on_exiting: impl Fn() + 'static,
@@ -630,6 +651,7 @@ pub fn select_backend(
         .backend_name("winit".into())
         .with_winit_custom_application_handler(DropHandler::new(
             on_files_dropped,
+            on_files_hovered,
             on_pressed_away,
             on_focus_gained,
             on_exiting,

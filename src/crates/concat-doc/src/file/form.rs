@@ -1167,7 +1167,7 @@ part!(SoundStream {
     title = String::new(),
 });
 
-over!(Motion = Motion::default(); enter, exit, repeat);
+over!(Motion = Motion::default(); enter, exit, repeat, combo);
 over!(Sound = Sound::default(); volume, fade_in, fade_out, muted, keep_pitch, voice);
 over!(Picture = Picture::default();
     offset_x, offset_y, scale, rotation, stretch_x, stretch_y, opacity, flip_h, flip_v, blend,

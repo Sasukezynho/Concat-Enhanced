@@ -311,7 +311,10 @@ fn set_field(clip: &mut Item, kind: Kind, field: ClipField, value: f64, at: Tick
         | ClipField::MotionOutSeconds
         | ClipField::MotionLoop
         | ClipField::MotionLoopSeconds
-        | ClipField::MotionLoopAmount => set_motion(&mut clip.picture.motion, field, value),
+        | ClipField::MotionLoopAmount
+        | ClipField::MotionCombo
+        | ClipField::MotionComboSeconds
+        | ClipField::MotionComboAmount => set_motion(&mut clip.picture.motion, field, value),
         ClipField::Volume => write_keyable(clip, KeyProperty::Volume, value.max(0.0), at),
         ClipField::Speed => {
             // A rate set by hand is a constant rate, so a curve the clip had
@@ -455,6 +458,19 @@ fn set_motion(motion: &mut model::Motion, field: ClipField, value: f64) {
                     amount,
                 });
         }
+        ClipField::MotionCombo => {
+            let (lap, amount) = motion
+                .combo
+                .as_ref()
+                .map_or((length(2.0), 1.0), |held| (held.lap, held.amount));
+            motion.combo = place
+                .and_then(|place| concat_core::motion::Combo::ALL.get(place))
+                .map(|kind| model::Loop {
+                    name: kind.name().to_owned(),
+                    lap,
+                    amount,
+                });
+        }
         ClipField::MotionInSeconds => {
             if let Some(held) = motion.enter.as_mut() {
                 held.len = length(value);
@@ -468,6 +484,16 @@ fn set_motion(motion: &mut model::Motion, field: ClipField, value: f64) {
         ClipField::MotionLoopSeconds => {
             if let Some(held) = motion.repeat.as_mut() {
                 held.lap = length(value);
+            }
+        }
+        ClipField::MotionComboSeconds => {
+            if let Some(held) = motion.combo.as_mut() {
+                held.lap = length(value);
+            }
+        }
+        ClipField::MotionComboAmount => {
+            if let Some(held) = motion.combo.as_mut() {
+                held.amount = value.clamp(0.0, 2.0);
             }
         }
         _ => {

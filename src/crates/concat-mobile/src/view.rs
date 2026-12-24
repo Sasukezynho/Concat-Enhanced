@@ -451,6 +451,11 @@ fn motion(motion: &Motion) -> wire::ClipMotion {
             seconds: lap.lap.dur().display_seconds(),
             amount: lap.amount,
         }),
+        combo: motion.combo.as_ref().map(|lap| wire::ClipLoop {
+            kind: lap.name.clone(),
+            seconds: lap.lap.dur().display_seconds(),
+            amount: lap.amount,
+        }),
     }
 }
 

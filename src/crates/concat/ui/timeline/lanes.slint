@@ -152,6 +152,9 @@ component Clip inherits Rectangle {
     in property <TimelineTool> tool;
     /// how close to an edge counts as grabbing it
     in property <length> edge-grab: 6px;
+    /// True when a media item is being dragged directly over this clip to
+    /// replace its media.
+    in property <bool> replace-target;
 
     /// A press landed: the caller resolves the selection before any drag.
     callback pressed(additive: bool, edge: int);
@@ -575,14 +578,23 @@ component Clip inherits Rectangle {
     // Over the children, because they are over it: the header and the
     // filmstrip both span the whole element, and the `clip` this bar used
     // to have was what held them inside its border. Childless, so no layer.
+    if root.replace-target: Rectangle {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        border-radius: Theme.r-sm;
+        background: Theme.accent.with-alpha(0.22);
+    }
+
     Rectangle {
         x: 0;
         y: 0;
         width: parent.width;
         height: parent.height;
         border-radius: Theme.r-sm;
-        border-width: root.item.selected ? 2px : 1px;
-        border-color: root.item.selected ? Theme.accent : root.mark;
+        border-width: (root.item.selected || root.replace-target) ? 2px : 1px;
+        border-color: (root.item.selected || root.replace-target) ? Theme.accent : root.mark;
     }
 
     // ── locked ───────────────────────────────────────────────────────────
@@ -1633,6 +1645,9 @@ export component Lanes inherits Rectangle {
                 && self.y + self.height > root.ruler-height && self.y < root.height;
 
             item: entry;
+            replace-target: root.drop.active
+                && (landing.has-drag || root.drop.external)
+                && root.drop.replace-clip-id == entry.id;
             px-per-second: root.px-per-second;
             viewport-width: parent.width;
             tool: root.tool;
@@ -1748,7 +1763,7 @@ export component Lanes inherits Rectangle {
         // `has-drag` as well as on Rust's verdict: a drag that leaves the
         // lanes gets an Exit and no further hover, so without it the ghost
         // would sit there after the pointer had gone.
-        if root.drop.active && landing.has-drag: Rectangle {
+        if root.drop.active && landing.has-drag && root.drop.replace-clip-id == "": Rectangle {
             x: root.at(root.drop.start);
             y: root.row-y(root.drop.row) + 4px;
             width: Math.max(2px, root.drop.duration * root.px-per-second);

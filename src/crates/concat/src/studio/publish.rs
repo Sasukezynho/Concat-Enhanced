@@ -561,6 +561,8 @@ impl Studio {
                 start: plan.start,
                 duration: plan.duration,
                 row: plan.row,
+                replace_clip_id: plan.replace_clip_id.as_deref().unwrap_or("").into(),
+                external: plan.external,
             },
             None => DropData::default(),
         });

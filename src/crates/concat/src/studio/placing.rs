@@ -39,6 +39,8 @@ impl Studio {
                     }
                     .max(MIN_DURATION),
                     row: 0,
+                    replace_clip_id: None,
+                    external: false,
                 })
             }
             // A title: the preset's id rides where a file's media id would,
@@ -50,6 +52,8 @@ impl Studio {
                 start: 0.0,
                 duration: LAYER_DURATION,
                 row: 0,
+                replace_clip_id: None,
+                external: false,
             }),
             // A figure from the Stickers page: the shape's name rides
             // where a file's media id would, and the label is what the
@@ -61,6 +65,8 @@ impl Studio {
                 start: 0.0,
                 duration: LAYER_DURATION,
                 row: 0,
+                replace_clip_id: None,
+                external: false,
             }),
             // A sound from the Audio page: not in the bin yet, so its card
             // rides in `media` behind `sound:`, and the drop imports it.
@@ -73,6 +79,8 @@ impl Studio {
                     start: 0.0,
                     duration: (duration as f32).max(MIN_DURATION),
                     row: 0,
+                    replace_clip_id: None,
+                    external: false,
                 })
             }
             // A look dragged from the Filters page: a layer over a span.
@@ -84,6 +92,8 @@ impl Studio {
                 start: 0.0,
                 duration: LAYER_DURATION,
                 row: 0,
+                replace_clip_id: None,
+                external: false,
             }),
             // A transition dragged from the Transitions page: a clip of its
             // own over the lanes beneath it (#621), drawn as a layer is. The
@@ -96,6 +106,8 @@ impl Studio {
                 start: 0.0,
                 duration: TRANSITION_DURATION,
                 row: 0,
+                replace_clip_id: None,
+                external: false,
             }),
             // A sound effect dragged from the Effects page's sound shelf:
             // a sound layer over a span, treating everything heard there.
@@ -107,9 +119,31 @@ impl Studio {
                 start: 0.0,
                 duration: LAYER_DURATION,
                 row: 0,
+                replace_clip_id: None,
+                external: false,
             }),
             _ => None,
         }
+    }
+
+    /// Returns the id of an unlocked visual media clip (`Take::Whole`) at
+    /// `(seconds, row)` if one exists under the pointer.
+    pub fn replace_target_at(&self, seconds: f32, row: i32) -> Option<String> {
+        let lane = self.row_track(row)?;
+        if self.lane_locked(lane) {
+            return None;
+        }
+        let sec = f64::from(seconds);
+        doc_view::on_lane(self.doc(), lane).find_map(|(id, item)| {
+            let visual = matches!(self.kind(item), Kind::Video | Kind::Image);
+            let whole = matches!(
+                &item.content,
+                Content::Media(cut) if cut.take == model::Take::Whole
+            );
+            let start = doc_view::start_s(item);
+            let end = doc_view::end_s(item);
+            (visual && whole && sec >= start && sec <= end).then(|| id.to_string())
+        })
     }
 
     /// A drag over the lanes: the pointer names the moment and the lane.
@@ -125,6 +159,13 @@ impl Studio {
             .is_none_or(|lane| self.lane_locked(lane))
         {
             return None;
+        }
+        if payload.starts_with("media:")
+            && matches!(plan.kind, ClipKind::Video | ClipKind::Image)
+            && let Some(clip_id) = self.replace_target_at(seconds, plan.row)
+        {
+            plan.replace_clip_id = Some(clip_id);
+            return Some(plan);
         }
         plan.start = self
             .snapped(seconds.max(0.0), 8.0 * self.lanes.seconds_per_pixel, "")

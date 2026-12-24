@@ -28,12 +28,13 @@ export struct MotionTile {
     still: MotionPose,
 }
 
-/// Every move's card, set once at start: the entrances, the exits and the
-/// loops, each in its list's order.
+/// Every move's card, set once at start: the entrances, the exits, the
+/// loops and the combo presets, each in its list's order.
 export global MotionTiles {
     in property <[MotionTile]> enter;
     in property <[MotionTile]> exit;
     in property <[MotionTile]> cycle;
+    in property <[MotionTile]> combo;
 }
 
 component MotionCard inherits Rectangle {

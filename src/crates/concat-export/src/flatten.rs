@@ -19,7 +19,9 @@ use std::path::Path;
 
 use concat_core::animate::{Ease as AnimEase, Key as AnimKey, MaskTracks, RidingMask, Track};
 use concat_core::mask::{MaskMode as EngineMode, MaskShape as EngineShape, ShapeMask, StackedMask};
-use concat_core::motion::{Cycle, Looping, Motion as EngineMotion, Move as EngineMove, Moving};
+use concat_core::motion::{
+    Combo, Comboing, Cycle, Looping, Motion as EngineMotion, Move as EngineMove, Moving,
+};
 use concat_doc::model::{
     Animated, Background, Blend, Content, Ease, Effect, Entry, Item, ItemId, LaneId, Mask,
     MaskMode, MaskShape, MaskSource, Media, MediaKind, Model, Motion, SequenceId, Take, TimeMap,
@@ -554,6 +556,13 @@ pub fn motion(motion: &Motion) -> Option<EngineMotion> {
                 kind: Cycle::parse(&l.name)?,
                 seconds: len(l.lap),
                 amount: l.amount,
+            })
+        }),
+        combo: motion.combo.as_ref().and_then(|c| {
+            Some(Comboing {
+                kind: Combo::parse(&c.name)?,
+                seconds: len(c.lap),
+                amount: c.amount,
             })
         }),
     };

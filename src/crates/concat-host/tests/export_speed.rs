@@ -375,6 +375,7 @@ fn an_ordinary_project_exports_at_speed() {
                                 lap: long(1.0),
                                 amount: 1.0,
                             }),
+                            combo: None,
                         }),
                         ..ItemPatch::default()
                     },

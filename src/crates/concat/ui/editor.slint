@@ -569,6 +569,13 @@ export global Editor {
     /// A library card dragged onto the lanes. See DropData in the timeline's
     /// model: the ghost is Rust's answer to the hover, not the panel's guess.
     in-out property <DropData> drop;
+    /// Window-space bounds of the timeline lanes, used to hit-test external OS
+    /// file drags against existing clips.
+    in-out property <length> lanes-abs-x;
+    in-out property <length> lanes-abs-y;
+    in-out property <length> lanes-abs-w;
+    in-out property <length> lanes-abs-h;
+    in-out property <float> lanes-track-scroll;
     callback drag-hovered(payload: string, seconds: float, y: length);
     callback dropped(payload: string, seconds: float, y: length);
     callback track-flag-changed(index: int, visible: bool, muted: bool, locked: bool);

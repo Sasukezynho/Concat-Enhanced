@@ -833,7 +833,7 @@ fn one_item(cx: &mut Check<'_>, id: ItemId, item: &Item) {
     for movement in [&p.motion.enter, &p.motion.exit].into_iter().flatten() {
         cx.len(any, "picture.motion", movement.len);
     }
-    if let Some(repeat) = &p.motion.repeat {
+    for repeat in [&p.motion.repeat, &p.motion.combo].into_iter().flatten() {
         cx.len(any, "picture.motion", repeat.lap);
         cx.number(
             any,

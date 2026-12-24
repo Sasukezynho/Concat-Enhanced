@@ -507,6 +507,8 @@ pub struct Motion {
     pub exit: Option<Move>,
     /// What it does all along.
     pub repeat: Option<Loop>,
+    /// A rhythmic combo preset by name: `zoom-impact`, `beat-shake`, ...
+    pub combo: Option<Loop>,
 }
 
 /// An entrance or an exit: a move by name, over a length.

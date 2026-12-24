@@ -590,6 +590,9 @@ pub struct ClipMotion {
     /// What it does all along.
     #[serde(default, rename = "loop")]
     pub repeat: Option<ClipLoop>,
+    /// A rhythmic combo preset by name, lap length, and amount.
+    #[serde(default)]
+    pub combo: Option<ClipLoop>,
 }
 
 /// Which shape a mask keeps.
@@ -2475,6 +2478,17 @@ fn motion(motion: &ClipMotion) -> Result<m::Motion, String> {
                     name: l.kind.clone(),
                     lap: length(l.seconds, "a loop's seconds")?,
                     amount: finite(l.amount, "a loop's amount")?,
+                })
+            })
+            .transpose()?,
+        combo: motion
+            .combo
+            .as_ref()
+            .map(|c| -> Result<m::Loop, String> {
+                Ok(m::Loop {
+                    name: c.kind.clone(),
+                    lap: length(c.seconds, "a combo's seconds")?,
+                    amount: finite(c.amount, "a combo's amount")?,
                 })
             })
             .transpose()?,

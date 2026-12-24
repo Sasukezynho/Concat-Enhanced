@@ -1292,6 +1292,12 @@ impl Studio {
                 .as_ref()
                 .map_or(1.0, |m| doc_view::len_secs(m.lap)) as f32,
             motion_loop_amount: motion.repeat.as_ref().map_or(1.0, |m| m.amount) as f32,
+            motion_combo: combo_place(motion.combo.as_ref().map(|m| m.name.as_str())),
+            motion_combo_seconds: motion
+                .combo
+                .as_ref()
+                .map_or(2.0, |m| doc_view::len_secs(m.lap)) as f32,
+            motion_combo_amount: motion.combo.as_ref().map_or(1.0, |m| m.amount) as f32,
             mask_x: mask_number(MaskNumber::X),
             mask_y: mask_number(MaskNumber::Y),
             mask_width: mask_number(MaskNumber::Width),
@@ -1978,6 +1984,7 @@ impl Studio {
             |data| app.set_relink(data),
         );
         app.set_confirm(self.confirm_data());
+        app.set_replace(self.replace_data());
 
         // The speech sheets, and the lists they choose from.
         let transcribers = installed(&self.settings.transcribers);
@@ -2273,6 +2280,20 @@ impl Studio {
                 Glyph::Sparkle,
                 "",
                 !locked && matches!(kind, Kind::Video | Kind::Image),
+            ),
+            // Swap the underlying image or video file while keeping the
+            // clip's timing, animations, keyframes, transforms and effects.
+            action(
+                "replace-media",
+                t("studio.replaceMedia"),
+                Glyph::Film,
+                "",
+                !locked
+                    && matches!(kind, Kind::Video | Kind::Image)
+                    && matches!(
+                        &clip.content,
+                        Content::Media(cut) if cut.take == model::Take::Whole
+                    ),
             ),
             rule(),
         ];
@@ -3111,4 +3132,17 @@ fn motion_place(kind: Option<&str>, looping: bool) -> i32 {
         })
     };
     place.map_or(-1, |place| place as i32)
+}
+
+/// Where a combo preset named `kind` sits in its picker's list; -1 for none
+/// or a name the app does not know.
+fn combo_place(kind: Option<&str>) -> i32 {
+    let Some(kind) = kind else { return -1 };
+    concat_core::motion::Combo::parse(kind)
+        .and_then(|found| {
+            concat_core::motion::Combo::ALL
+                .iter()
+                .position(|c| *c == found)
+        })
+        .map_or(-1, |place| place as i32)
 }

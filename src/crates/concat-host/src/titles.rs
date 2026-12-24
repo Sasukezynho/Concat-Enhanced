@@ -1755,6 +1755,7 @@ fn cut_to(clip: ExportClip, from: f64, to: f64) -> ExportClip {
             enter: motion.enter.filter(|_| first),
             exit: motion.exit.filter(|_| last),
             cycle: motion.cycle,
+            combo: motion.combo,
         }),
         ..clip
     }
