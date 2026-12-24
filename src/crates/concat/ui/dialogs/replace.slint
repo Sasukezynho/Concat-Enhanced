@@ -282,7 +282,6 @@ export component ReplaceDialog inherits Modal {
             ActionPair {
                 cancel-label: I18n.t("common.cancel");
                 action-label: I18n.t("replace.title");
-                calm: true;
                 cancel => { root.dismissed(); }
                 act => { root.confirmed(); }
             }
