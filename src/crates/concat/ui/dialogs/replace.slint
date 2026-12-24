@@ -47,15 +47,17 @@ export component ReplaceDialog inherits Modal {
 
     property <float> max-start: Math.max(0, root.data.media-duration - root.data.clip-duration);
     property <float> local-start: root.data.source-start;
+    property <bool> scrubbing: false;
 
     changed open => {
         if (root.open) {
+            root.scrubbing = false;
             root.local-start = root.data.source-start;
             keys.focus();
         }
     }
     changed data => {
-        if (!scrub.pressed) {
+        if (!root.scrubbing) {
             root.local-start = root.data.source-start;
         }
     }
@@ -124,8 +126,8 @@ export component ReplaceDialog inherits Modal {
 
                 HorizontalLayout {
                     Text {
-                        text: Fmt.clock(root.local-start) + " – "
-                            + Fmt.clock(root.local-start + root.data.clip-duration);
+                        text: Fmt.short-duration(root.local-start) + " – "
+                            + Fmt.short-duration(root.local-start + root.data.clip-duration);
                         color: Theme.fg;
                         font-size: Theme.fs-sm;
                         font-family: Theme.font-technical;
@@ -133,7 +135,7 @@ export component ReplaceDialog inherits Modal {
                     }
 
                     Text {
-                        text: Fmt.clock(root.data.media-duration);
+                        text: Fmt.short-duration(root.data.media-duration);
                         color: Theme.fg-muted;
                         font-size: Theme.fs-sm;
                         font-family: Theme.font-technical;
@@ -227,8 +229,12 @@ export component ReplaceDialog inherits Modal {
 
                         pointer-event(event) => {
                             if (event.kind == PointerEventKind.down
-                                && event.button == PointerEventKind.left) {
+                                && event.button == PointerEventButton.left) {
+                                root.scrubbing = true;
                                 self.pick(self.mouse-x);
+                            } else if (event.kind == PointerEventKind.up
+                                || event.kind == PointerEventKind.cancel) {
+                                root.scrubbing = false;
                             }
                         }
                         moved => {
@@ -265,7 +271,7 @@ export component ReplaceDialog inherits Modal {
                                 y: (parent.height - self.height) / 2;
                                 glyph: Glyph.check;
                                 size: 11px;
-                                tint: Theme.accent-ink;
+                                tint: Theme.on-accent;
                             }
                         }
                     }
