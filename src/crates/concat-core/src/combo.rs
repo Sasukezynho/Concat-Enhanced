@@ -14,44 +14,83 @@ use crate::motion::Pose;
 /// at the end (82%–100%).
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub enum Combo {
+    /// Smooth pendulum tilt (`-8deg -> +4deg -> 0deg` in, subtle hold, `-6deg` out).
     Pendulum1,
+    /// Mirror of [`Combo::Pendulum1`] (`+8deg -> -4deg -> 0deg` in, `+6deg` out).
     Pendulum2,
+    /// Snaps in `1.55x -> 0.96x -> 1.0x`, holds steady, then punches `1.0x -> 1.35x`.
     Zoom1,
+    /// Snaps out `0.65x -> 1.04x -> 1.0x`, holds steady, then shrinks `1.0x -> 0.72x`.
     Zoom2,
+    /// Drops from above with an elastic vertical bounce, holds, then drops down.
     Bounce1,
+    /// Fast diagonal whip-in from right with `-7deg` tilt, whips out left.
     DistortLeft,
+    /// High-speed horizontal whip-in from right (`+45% X -> -4% X -> 0%`), out left.
     Train1,
+    /// Fast `180deg` clockwise spin-in with scale settle, spins out `+180deg`.
     SpinningTop,
+    /// Quick damped rotational and horizontal wobble on entry and exit.
     Wobble,
+    /// Mirror of [`Combo::DistortLeft`]: diagonal whip from left with `+7deg` tilt.
     DistortRight,
+    /// Mirror of [`Combo::Bounce1`]: enters from bottom, exits upward.
     Bounce2,
+    /// Fast horizontal slide-in with elastic squash-and-stretch wave.
     SlideAndWave,
+    /// Elastic squash-and-stretch wave on entry with fast horizontal slide-out.
     WaveAndSlide,
+    /// Diagonal tilt and vertical stretch snap-in, hold, and tilted whip-out.
     DistortAndStretch,
+    /// Horizontal stretch snap-in with tilted whip-out.
     StretchAndDistort,
+    /// Rapid scale-up (`0.55x -> 1.12x -> 1.0x`) elastic bounce-in, zoom-out exit.
     EnlargeAndBounce,
+    /// Rapid scale-down (`1.65x -> 0.92x -> 1.0x`) elastic bounce-in, shrink exit.
     ShrinkAndBounce,
+    /// Smooth tilted swing-in (`-10deg -> +3deg -> 0deg`) with `1.12x` base scale.
     SwayIn,
+    /// Subtle hold followed by smooth tilted swing-out (`0deg -> +10deg`).
     SwayOut,
+    /// Counter-clockwise mirror of [`Combo::SpinningTop`].
     SpinningTop2,
+    /// Pivots and drops in from left to right, falls right on exit.
     FallRight,
+    /// Drops diagonally toward bottom-right with `+10deg` tilt.
     FallBottomRight,
+    /// Left-to-right fast horizontal whip (`-45% X -> +4% X -> 0%`, `+45% X` out).
     Train2,
+    /// Bottom-to-top fast vertical whip (`+45% Y -> -4% Y -> 0%`, `-45% Y` out).
     Train3,
+    /// Top-to-bottom fast vertical whip (`-45% Y -> +4% Y -> 0%`, `+45% Y` out).
     Train4,
+    /// Drops diagonally toward bottom-left with `-10deg` tilt.
     FallBottomLeft,
+    /// Pivots and drops in from right to left, falls left on exit.
     FallLeft,
+    /// Zooms in anchored toward the left, settles center, zooms out left.
     LeftZoom,
+    /// Zooms in anchored toward the right, settles center, zooms out right.
     RightZoom,
+    /// Elastic forward-and-back zoom/tilt yo-yo pulse (`1.25x -> 0.92x -> 1.05x -> 1.0x`).
     YoYo1,
+    /// Mirror of [`Combo::YoYo1`] with reverse zoom pulse and `+5deg` tilt.
     YoYo2,
+    /// Smooth camera pan left-to-right (`-15% X -> +15% X`) with `1.22x` crop scale.
     PanRight,
+    /// Smooth camera pan right-to-left (`+15% X -> -15% X`) with `1.22x` crop scale.
     PanLeft,
+    /// Rolls in from left (`-25deg`, `-25% X`), holds center, rolls out right (`+25deg`).
     RollInAndOut1,
+    /// Rolls in from right (`+25deg`, `+25% X`), holds center, rolls out left (`-25deg`).
     RollInAndOut2,
+    /// Simultaneous `1.45x -> 1.0x` zoom punch with `-20deg -> 0deg` roll in and out.
     ZoomRoll,
+    /// Fast diagonal slip-in from top-left with overshoot, slides out bottom-right.
     SlipAndSlide1,
+    /// Fast diagonal slip-in from top-right with overshoot, slides out bottom-left.
     SlipAndSlide2,
+    /// Wide rhythmic pendulum arc (`-14deg -> +10deg -> -5deg -> 0deg`), `1.22x` scale.
     PirateShip1,
 }
 

@@ -227,7 +227,8 @@ impl Studio {
             model::MediaKind::Video => file.length.map(doc_view::len_secs).unwrap_or(0.0),
             _ => 0.0,
         };
-        let has_range = file.kind == model::MediaKind::Video && media_duration > clip_duration + 1e-3;
+        let has_range =
+            file.kind == model::MediaKind::Video && media_duration > clip_duration + 1e-3;
         let existing_id = self.media_at_path(&file.path).map(|id| id.to_string());
         let preview = existing_id
             .as_deref()
@@ -445,10 +446,8 @@ fn start_replace_player(token: u64, path: String) -> ReplacePlayer {
                 return;
             };
             let fps = video.frame_rate.fps().as_f64().max(1.0);
-            let height = ((480.0 * f64::from(video.height) / f64::from(video.width)).round()
-                as u32)
-                .max(2)
-                & !1;
+            let w = f64::from(video.width.max(1));
+            let height = ((480.0 * f64::from(video.height) / w).round() as u32).max(2) & !1;
             let options = DecodeOptions::default().scaled_to(480, height);
             let Ok(mut decoder) = Decoder::open(&path, &options) else {
                 return;

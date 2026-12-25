@@ -50,14 +50,15 @@ export component ReplaceDialog inherits Modal {
     property <float> max-start: Math.max(0, root.data.media-duration - root.data.clip-duration);
     property <float> local-start: root.data.source-start;
     property <float> strip-zoom: 1.0;
+    property <length> strip-scroll-x: 0px;
     property <bool> scrubbing: false;
 
     changed open => {
         if (root.open) {
             root.scrubbing = false;
             root.strip-zoom = 1.0;
+            root.strip-scroll-x = 0px;
             root.local-start = root.data.source-start;
-            strip-scroll.content-x = 0px;
             keys.focus();
         }
     }
@@ -172,10 +173,11 @@ export component ReplaceDialog inherits Modal {
                             Math.min(16000px, root.data.media-duration * self.px-per-sec * 1px)
                         );
                         content-height: self.height;
+                        content-x: root.strip-scroll-x;
 
                         changed width => {
                             let min-x = Math.min(0px, self.width - self.content-width);
-                            self.content-x = Math.clamp(self.content-x, min-x, 0px);
+                            root.strip-scroll-x = Math.clamp(root.strip-scroll-x, min-x, 0px);
                         }
 
                         track := Rectangle {
@@ -298,12 +300,12 @@ export component ReplaceDialog inherits Modal {
                                             8.0
                                         );
                                         let min-x = Math.min(0px, strip-scroll.width - strip-scroll.content-width);
-                                        strip-scroll.content-x = Math.clamp(strip-scroll.content-x, min-x, 0px);
+                                        root.strip-scroll-x = Math.clamp(root.strip-scroll-x, min-x, 0px);
                                         return EventResult.accept;
                                     }
                                     let delta = event.delta-x != 0px ? event.delta-x : event.delta-y;
                                     let min-x = Math.min(0px, strip-scroll.width - strip-scroll.content-width);
-                                    strip-scroll.content-x = Math.clamp(strip-scroll.content-x + delta, min-x, 0px);
+                                    root.strip-scroll-x = Math.clamp(root.strip-scroll-x + delta, min-x, 0px);
                                     EventResult.accept
                                 }
                             }
@@ -327,7 +329,7 @@ export component ReplaceDialog inherits Modal {
                     );
 
                     Rectangle {
-                        x: (-strip-scroll.content-x / parent.max-scroll)
+                        x: (-root.strip-scroll-x / parent.max-scroll)
                             * Math.max(0px, parent.width - parent.thumb-w);
                         y: 0;
                         width: parent.thumb-w;
