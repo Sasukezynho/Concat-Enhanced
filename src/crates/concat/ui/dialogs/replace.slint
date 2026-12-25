@@ -151,6 +151,8 @@ export component ReplaceDialog inherits Modal {
 
                 Rectangle {
                     height: 56px;
+                    preferred-width: 488px;
+                    max-width: 488px;
                     border-radius: Theme.r-sm;
                     background: Theme.well;
                     border-width: 1px;
@@ -169,7 +171,7 @@ export component ReplaceDialog inherits Modal {
                         );
                         property <float> px-per-sec: self.base-px-per-sec * root.strip-zoom;
                         content-width: Math.max(
-                            self.width,
+                            488px,
                             Math.min(16000px, root.data.media-duration * self.px-per-sec * 1px)
                         );
                         content-height: self.height;
