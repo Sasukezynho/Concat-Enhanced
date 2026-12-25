@@ -19,6 +19,8 @@ export struct ReplaceData {
     clip-duration: float,
     /// Chosen in-point in the incoming video, in seconds.
     source-start: float,
+    /// Current loop preview playhead in the incoming video, in seconds.
+    playhead: float,
     /// Preview frame of the incoming media at `source-start`.
     preview: image,
     /// Horizontal filmstrip of the incoming video for the range selector.
@@ -47,12 +49,15 @@ export component ReplaceDialog inherits Modal {
 
     property <float> max-start: Math.max(0, root.data.media-duration - root.data.clip-duration);
     property <float> local-start: root.data.source-start;
+    property <float> strip-zoom: 1.0;
     property <bool> scrubbing: false;
 
     changed open => {
         if (root.open) {
             root.scrubbing = false;
+            root.strip-zoom = 1.0;
             root.local-start = root.data.source-start;
+            strip-scroll.content-x = 0px;
             keys.focus();
         }
     }
@@ -143,105 +148,192 @@ export component ReplaceDialog inherits Modal {
                     }
                 }
 
-                track := Rectangle {
-                    height: 44px;
+                Rectangle {
+                    height: 56px;
                     border-radius: Theme.r-sm;
                     background: Theme.well;
                     border-width: 1px;
                     border-color: Theme.line;
                     clip: true;
 
-                    property <float> total: Math.max(0.001, root.data.media-duration);
-                    property <length> win-w: Math.max(12px,
-                        (root.data.clip-duration / self.total) * self.width);
-                    property <length> win-x: Math.clamp(
-                        (root.local-start / self.total) * self.width,
-                        0px,
-                        Math.max(0px, self.width - self.win-w));
-
-                    if root.data.strip.width > 0: Image {
+                    strip-scroll := Flickable {
                         x: 0;
                         y: 0;
                         width: parent.width;
                         height: parent.height;
-                        source: root.data.strip;
-                        image-fit: fill;
-                    }
+                        interactive: false;
+                        property <float> base-px-per-sec: Math.max(
+                            24.0,
+                            56.0 / Math.max(0.5, root.data.clip-duration)
+                        );
+                        property <float> px-per-sec: self.base-px-per-sec * root.strip-zoom;
+                        content-width: Math.max(
+                            self.width,
+                            Math.min(16000px, root.data.media-duration * self.px-per-sec * 1px)
+                        );
+                        content-height: self.height;
 
-                    // Dimmed regions outside the locked-duration selection window.
-                    Rectangle {
-                        x: 0;
-                        y: 0;
-                        width: track.win-x;
-                        height: parent.height;
-                        background: #000000.with-alpha(0.55);
-                    }
-
-                    Rectangle {
-                        x: track.win-x + track.win-w;
-                        y: 0;
-                        width: Math.max(0px, parent.width - (track.win-x + track.win-w));
-                        height: parent.height;
-                        background: #000000.with-alpha(0.55);
-                    }
-
-                    // Locked-duration selection window.
-                    Rectangle {
-                        x: track.win-x;
-                        y: 0;
-                        width: track.win-w;
-                        height: parent.height;
-                        border-radius: Theme.r-sm;
-                        border-width: 2px;
-                        border-color: Theme.accent;
-                        background: Theme.accent.with-alpha(0.14);
-
-                        Rectangle {
-                            x: 3px;
-                            y: (parent.height - self.height) / 2;
-                            width: 2px;
-                            height: 16px;
-                            border-radius: 1px;
-                            background: Theme.accent;
+                        changed width => {
+                            let min-x = Math.min(0px, self.width - self.content-width);
+                            self.content-x = Math.clamp(self.content-x, min-x, 0px);
                         }
 
-                        Rectangle {
-                            x: parent.width - 5px;
-                            y: (parent.height - self.height) / 2;
-                            width: 2px;
-                            height: 16px;
-                            border-radius: 1px;
-                            background: Theme.accent;
-                        }
-                    }
+                        track := Rectangle {
+                            x: 0;
+                            y: 0;
+                            width: strip-scroll.content-width;
+                            height: strip-scroll.height;
 
-                    scrub := TouchArea {
-                        mouse-cursor: ew-resize;
+                            property <float> total: Math.max(0.001, root.data.media-duration);
+                            property <length> win-w: Math.max(24px,
+                                (root.data.clip-duration / self.total) * self.width);
+                            property <length> win-x: Math.clamp(
+                                (root.local-start / self.total) * self.width,
+                                0px,
+                                Math.max(0px, self.width - self.win-w));
 
-                        function pick(mx: length) {
-                            let avail-px = Math.max(1px, track.width - track.win-w);
-                            let centered = Math.clamp(mx - track.win-w / 2, 0px, avail-px);
-                            let frac = centered / avail-px;
-                            let next = Math.clamp(frac * root.max-start, 0, root.max-start);
-                            root.local-start = next;
-                            root.source-start-changed(next);
-                        }
+                            if root.data.strip.width > 0: Image {
+                                x: 0;
+                                y: 0;
+                                width: parent.width;
+                                height: parent.height;
+                                source: root.data.strip;
+                                image-fit: fill;
+                            }
 
-                        pointer-event(event) => {
-                            if (event.kind == PointerEventKind.down
-                                && event.button == PointerEventButton.left) {
-                                root.scrubbing = true;
-                                self.pick(self.mouse-x);
-                            } else if (event.kind == PointerEventKind.up
-                                || event.kind == PointerEventKind.cancel) {
-                                root.scrubbing = false;
+                            // Dimmed regions outside the locked-duration selection window.
+                            Rectangle {
+                                x: 0;
+                                y: 0;
+                                width: track.win-x;
+                                height: parent.height;
+                                background: #000000.with-alpha(0.55);
+                            }
+
+                            Rectangle {
+                                x: track.win-x + track.win-w;
+                                y: 0;
+                                width: Math.max(0px, parent.width - (track.win-x + track.win-w));
+                                height: parent.height;
+                                background: #000000.with-alpha(0.55);
+                            }
+
+                            // Locked-duration selection window.
+                            Rectangle {
+                                x: track.win-x;
+                                y: 0;
+                                width: track.win-w;
+                                height: parent.height;
+                                border-radius: Theme.r-sm;
+                                border-width: 2px;
+                                border-color: Theme.accent;
+                                background: Theme.accent.with-alpha(0.14);
+
+                                Rectangle {
+                                    x: 3px;
+                                    y: (parent.height - self.height) / 2;
+                                    width: 2px;
+                                    height: 16px;
+                                    border-radius: 1px;
+                                    background: Theme.accent;
+                                }
+
+                                Rectangle {
+                                    x: parent.width - 5px;
+                                    y: (parent.height - self.height) / 2;
+                                    width: 2px;
+                                    height: 16px;
+                                    border-radius: 1px;
+                                    background: Theme.accent;
+                                }
+                            }
+
+                            // Live loop playhead indicator inside the selection window.
+                            if root.data.playhead >= root.local-start
+                                && root.data.playhead <= root.local-start + root.data.clip-duration: Rectangle {
+                                x: Math.clamp(
+                                    (root.data.playhead / track.total) * track.width,
+                                    track.win-x + 2px,
+                                    Math.max(track.win-x + 2px, track.win-x + track.win-w - 4px)
+                                );
+                                y: 2px;
+                                width: 2px;
+                                height: parent.height - 4px;
+                                border-radius: 1px;
+                                background: #ffffff;
+                            }
+
+                            scrub := TouchArea {
+                                mouse-cursor: ew-resize;
+
+                                function pick(mx: length) {
+                                    let avail-px = Math.max(1px, track.width - track.win-w);
+                                    let centered = Math.clamp(mx - track.win-w / 2, 0px, avail-px);
+                                    let frac = centered / avail-px;
+                                    let next = Math.clamp(frac * root.max-start, 0, root.max-start);
+                                    root.local-start = next;
+                                    root.source-start-changed(next);
+                                }
+
+                                pointer-event(event) => {
+                                    if (event.kind == PointerEventKind.down
+                                        && event.button == PointerEventButton.left) {
+                                        root.scrubbing = true;
+                                        self.pick(self.mouse-x);
+                                    } else if (event.kind == PointerEventKind.up
+                                        || event.kind == PointerEventKind.cancel) {
+                                        root.scrubbing = false;
+                                    }
+                                }
+                                moved => {
+                                    if (self.pressed) {
+                                        self.pick(self.mouse-x);
+                                    }
+                                }
+                                scroll-event(event) => {
+                                    if (event.modifiers.control || event.modifiers.meta) {
+                                        root.strip-zoom = Math.clamp(
+                                            root.strip-zoom * Math.pow(1.0025, event.delta-y / 1px),
+                                            1.0,
+                                            8.0
+                                        );
+                                        let min-x = Math.min(0px, strip-scroll.width - strip-scroll.content-width);
+                                        strip-scroll.content-x = Math.clamp(strip-scroll.content-x, min-x, 0px);
+                                        return EventResult.accept;
+                                    }
+                                    let delta = event.delta-x != 0px ? event.delta-x : event.delta-y;
+                                    let min-x = Math.min(0px, strip-scroll.width - strip-scroll.content-width);
+                                    strip-scroll.content-x = Math.clamp(strip-scroll.content-x + delta, min-x, 0px);
+                                    EventResult.accept
+                                }
                             }
                         }
-                        moved => {
-                            if (self.pressed) {
-                                self.pick(self.mouse-x);
-                            }
-                        }
+                    }
+                }
+
+                // Horizontal scroll position indicator for long videos.
+                if strip-scroll.content-width > strip-scroll.width: Rectangle {
+                    height: 4px;
+                    border-radius: 2px;
+                    background: Theme.well;
+
+                    property <length> thumb-w: Math.max(
+                        24px,
+                        (strip-scroll.width / strip-scroll.content-width) * self.width
+                    );
+                    property <length> max-scroll: Math.max(
+                        1px,
+                        strip-scroll.content-width - strip-scroll.width
+                    );
+
+                    Rectangle {
+                        x: (-strip-scroll.content-x / parent.max-scroll)
+                            * Math.max(0px, parent.width - parent.thumb-w);
+                        y: 0;
+                        width: parent.thumb-w;
+                        height: parent.height;
+                        border-radius: 2px;
+                        background: Theme.fg-muted.with-alpha(0.55);
                     }
                 }
             }

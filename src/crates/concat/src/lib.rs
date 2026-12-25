@@ -2509,7 +2509,7 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
         state.replace_prompt_confirm();
     }));
     app.on_replace_dismissed(on_window!(|state| {
-        state.replace_prompt = None;
+        state.replace_prompt_close();
     }));
 
     // ── the account ──

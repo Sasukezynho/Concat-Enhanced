@@ -86,6 +86,8 @@ mod paste_settings;
 mod placing;
 mod project_files;
 mod publish;
+mod replace;
+pub use replace::{ReplacePlayer, ReplacePrompt};
 mod speech;
 #[cfg(test)]
 mod speed_curve_tests;
@@ -777,21 +779,6 @@ pub struct DropPlan {
     pub replace_clip_id: Option<String>,
     /// True when the hover came from an external OS file drag.
     pub external: bool,
-}
-
-/// State for the CapCut-style Replace Media modal dialog.
-pub struct ReplacePrompt {
-    pub token: u64,
-    pub clip_id: String,
-    pub file: model::Media,
-    pub clip_duration: f64,
-    pub media_duration: f64,
-    pub has_range: bool,
-    pub source_start: f64,
-    pub keep_effects: bool,
-    pub preview: slint::Image,
-    pub strip: slint::Image,
-    pub frame_seq: u64,
 }
 
 /// Every model the window is handed, kept for its lifetime rather than

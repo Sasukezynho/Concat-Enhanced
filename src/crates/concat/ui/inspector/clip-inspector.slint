@@ -3341,10 +3341,10 @@ export component AnimatePanel inherits VerticalLayout {
     ];
     /// The combo presets' names in Combo::ALL's order.
     property <[string]> combos: [
-        I18n.t("motion.zoomImpact"), I18n.t("motion.zoomOutPunch"),
-        I18n.t("motion.pendulumSwing"), I18n.t("motion.slideLeftBounce"),
-        I18n.t("motion.slideRightBounce"), I18n.t("motion.beatShake"),
-        I18n.t("motion.whipSpin"),
+        I18n.t("motion.pendulum1"), I18n.t("motion.pendulum2"),
+        I18n.t("motion.zoom1"), I18n.t("motion.zoom2"),
+        I18n.t("motion.bounce1"), I18n.t("motion.distortLeft"),
+        I18n.t("motion.train1"), I18n.t("motion.spinningTop"),
     ];
     /// An entrance or an exit longer than the clip would never finish.
     property <float> limit: Math.max(0.1, Math.min(10, root.selected.duration));

@@ -20,6 +20,7 @@
 
 pub mod animate;
 pub mod arena;
+pub mod combo;
 #[cfg(test)]
 mod curve_tidy_tests;
 pub mod frame;
