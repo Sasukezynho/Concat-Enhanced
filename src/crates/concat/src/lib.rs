@@ -413,7 +413,7 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
                     let mut studio = shell.studio.borrow_mut();
                     studio.drop = None;
                     let target = cursor.and_then(|(cx, cy)| {
-                        external_replace_target(&studio, app, &paths, cx, cy)
+                        external_replace_target(&studio, &app, &paths, cx, cy)
                     });
                     // Sound files dropped while the library shows its
                     // Audio page go into the user's own sounds, as its
@@ -446,7 +446,7 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
                     let mut studio = shell.studio.borrow_mut();
                     let next = hover.and_then(|(paths, cursor)| {
                         let (cx, cy) = cursor?;
-                        let (clip_id, path) = external_replace_target(&studio, app, &paths, cx, cy)?;
+                        let (clip_id, path) = external_replace_target(&studio, &app, &paths, cx, cy)?;
                         Some(studio::DropPlan {
                             kind: ClipKind::Video,
                             label: path

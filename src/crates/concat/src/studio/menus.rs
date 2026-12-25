@@ -1133,7 +1133,7 @@ impl Studio {
         crate::host::pick_files_then(
             title,
             Some((family, crate::VISUAL_MEDIA_EXTENSIONS)),
-            move |studio, _, _, paths| {
+            move |_studio, _, _, paths| {
                 let Some(path) = paths.into_iter().next() else {
                     return;
                 };
@@ -1416,6 +1416,8 @@ fn fit_replace_command_with_options(
     chosen_start: Option<Tick>,
     keep_effects: bool,
 ) -> Command {
+    let file_kind = file.kind;
+    let file_length = file.length;
     let build_replace = |source_start: Option<Tick>| Command::ReplaceClipMedia {
         item: item_id,
         file,
@@ -1426,9 +1428,9 @@ fn fit_replace_command_with_options(
     let mut commands = Vec::new();
     let replace_cmd = if let Some(start) = chosen_start {
         build_replace(Some(start))
-    } else if file.kind != model::MediaKind::Video {
+    } else if file_kind != model::MediaKind::Video {
         build_replace(None)
-    } else if let (Some(new_len), Content::Media(cut)) = (file.length, &clip.content) {
+    } else if let (Some(new_len), Content::Media(cut)) = (file_length, &clip.content) {
         let limit = Tick::ZERO + new_len + concat_doc::commands::SHORTFALL;
         if let (Some(a), Some(b)) = (
             cut.time.source_of(clip.offset),
@@ -1487,7 +1489,7 @@ fn fit_replace_command_with_options(
                             let mut lo = MIN_LEN.get().min(full);
                             let mut hi = full;
                             while lo < hi {
-                                let mid = lo + (hi - lo).div_ceil(2);
+                                let mid = lo + ((hi - lo) as u64).div_ceil(2) as i64;
                                 if fits(mid) {
                                     lo = mid;
                                 } else {
