@@ -1416,7 +1416,7 @@ fn fit_replace_command_with_options(
     chosen_start: Option<Tick>,
     keep_effects: bool,
 ) -> Command {
-    let file_kind = file.kind;
+    let is_video = file.kind == model::MediaKind::Video;
     let file_length = file.length;
     let build_replace = |source_start: Option<Tick>| Command::ReplaceClipMedia {
         item: item_id,
@@ -1428,7 +1428,7 @@ fn fit_replace_command_with_options(
     let mut commands = Vec::new();
     let replace_cmd = if let Some(start) = chosen_start {
         build_replace(Some(start))
-    } else if file_kind != model::MediaKind::Video {
+    } else if !is_video {
         build_replace(None)
     } else if let (Some(new_len), Content::Media(cut)) = (file_length, &clip.content) {
         let limit = Tick::ZERO + new_len + concat_doc::commands::SHORTFALL;
