@@ -449,15 +449,32 @@ impl Combo {
     }
 }
 
-/// A combo preset: which preset, how many seconds a lap takes, and how much.
+/// A combo preset: which preset, how many seconds it spans, and how much.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Comboing {
     /// The combo preset.
     pub kind: Combo,
-    /// Seconds a lap takes (`0.0` spans the full clip length).
+    /// Seconds the single-pass combo spans (`<= 0.0` spans the full clip length).
     pub seconds: f64,
     /// How much of it: `1.0` as designed, `0.0` still, `2.0` twice as much.
     pub amount: f64,
+}
+
+impl Comboing {
+    /// Evaluates this combo once across its configured duration (defaulting to
+    /// the full clip `length` when `seconds <= 0.0`), without looping.
+    pub fn pose_at(self, local: f64, length: f64) -> Pose {
+        if length <= 0.0 {
+            return Pose::REST;
+        }
+        let span = if self.seconds > 0.0 {
+            self.seconds.clamp(0.05_f64.min(length), length)
+        } else {
+            length
+        };
+        let u = (local / span).clamp(0.0, 1.0);
+        self.kind.pose(u, self.amount)
+    }
 }
 
 /// Snap-in from `start` with elastic overshoot to `overshoot`, settling at 0.
@@ -739,5 +756,41 @@ mod tests {
                 assert!(p.scale > 0.0 && p.stretch_x > 0.0 && p.stretch_y > 0.0);
             }
         }
+    }
+
+    #[test]
+    fn comboing_plays_once_without_looping() {
+        let end_pose = Combo::Zoom1.pose(1.0, 1.0);
+        let mid_pose = Combo::Zoom1.pose(0.5, 1.0);
+
+        // Configured duration shorter than the clip plays once and holds at u = 1.0.
+        let shorter = Comboing {
+            kind: Combo::Zoom1,
+            seconds: 1.0,
+            amount: 1.0,
+        };
+        assert_eq!(shorter.pose_at(0.5, 3.0), mid_pose);
+        assert_eq!(shorter.pose_at(1.0, 3.0), end_pose);
+        assert_eq!(shorter.pose_at(2.0, 3.0), end_pose);
+        assert_eq!(shorter.pose_at(3.0, 3.0), end_pose);
+
+        // Zero duration defaults to the full clip length.
+        let full = Comboing {
+            kind: Combo::Zoom1,
+            seconds: 0.0,
+            amount: 1.0,
+        };
+        assert_eq!(full.pose_at(2.0, 4.0), mid_pose);
+        assert_eq!(full.pose_at(4.0, 4.0), end_pose);
+
+        // Duration longer than a trimmed clip fits to the clip length.
+        let longer = Comboing {
+            kind: Combo::Zoom1,
+            seconds: 5.0,
+            amount: 1.0,
+        };
+        assert_eq!(longer.pose_at(1.0, 2.0), mid_pose);
+        assert_eq!(longer.pose_at(2.0, 2.0), end_pose);
+        assert_eq!(longer.pose_at(0.0, 0.0), Pose::REST);
     }
 }

@@ -352,19 +352,7 @@ impl Motion {
             pose = pose.then(looping.kind.pose(local / lap, looping.amount));
         }
         if let Some(combo) = self.combo {
-            let span = if combo.seconds > 0.0 {
-                combo.seconds.max(0.05)
-            } else {
-                length
-            };
-            if span > 0.0 {
-                let u = if span >= length && local >= length {
-                    1.0
-                } else {
-                    (local / span).fract()
-                };
-                pose = pose.then(combo.kind.pose(u, combo.amount));
-            }
+            pose = pose.then(combo.pose_at(local, length));
         }
         pose
     }

@@ -3364,6 +3364,8 @@ export component AnimatePanel inherits VerticalLayout {
     ];
     /// An entrance or an exit longer than the clip would never finish.
     property <float> limit: Math.max(0.1, Math.min(10, root.selected.duration));
+    /// A combo plays once across at most the clip's full duration.
+    property <float> combo-limit: Math.max(0.1, root.selected.duration);
 
     // The page - In, Out or Loop - is the control's to write, so it is
     // assigned, never bound.
@@ -3482,12 +3484,12 @@ export component AnimatePanel inherits VerticalLayout {
     }
 
     if root.page == 3 && root.selected.motion-combo >= 0: Param {
-        label: I18n.t("motion.lap");
+        label: I18n.t("common.duration");
         value <=> root.combo-seconds;
         minimum: 0.1;
-        maximum: 20;
+        maximum: root.combo-limit;
         step: 0.05;
-        default-value: 2;
+        default-value: root.combo-limit;
         fmt: ParamFormat.seconds2;
         changed(v) => { root.set(ClipField.motion-combo-seconds, v); root.commit(); }
     }

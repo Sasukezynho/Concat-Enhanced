@@ -1293,10 +1293,13 @@ impl Studio {
                 .map_or(1.0, |m| doc_view::len_secs(m.lap)) as f32,
             motion_loop_amount: motion.repeat.as_ref().map_or(1.0, |m| m.amount) as f32,
             motion_combo: combo_place(motion.combo.as_ref().map(|m| m.name.as_str())),
-            motion_combo_seconds: motion
-                .combo
-                .as_ref()
-                .map_or(2.0, |m| doc_view::len_secs(m.lap)) as f32,
+            motion_combo_seconds: {
+                let clip_dur = doc_view::len_s(clip);
+                motion
+                    .combo
+                    .as_ref()
+                    .map_or(clip_dur, |m| doc_view::len_secs(m.lap).min(clip_dur)) as f32
+            },
             motion_combo_amount: motion.combo.as_ref().map_or(1.0, |m| m.amount) as f32,
             mask_x: mask_number(MaskNumber::X),
             mask_y: mask_number(MaskNumber::Y),

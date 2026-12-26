@@ -314,7 +314,9 @@ fn set_field(clip: &mut Item, kind: Kind, field: ClipField, value: f64, at: Tick
         | ClipField::MotionLoopAmount
         | ClipField::MotionCombo
         | ClipField::MotionComboSeconds
-        | ClipField::MotionComboAmount => set_motion(&mut clip.picture.motion, field, value),
+        | ClipField::MotionComboAmount => {
+            set_motion(&mut clip.picture.motion, field, value, clip.len)
+        }
         ClipField::Volume => write_keyable(clip, KeyProperty::Volume, value.max(0.0), at),
         ClipField::Speed => {
             // A rate set by hand is a constant rate, so a curve the clip had
@@ -427,7 +429,7 @@ fn tidy_crop(mut crop: model::Crop) -> Option<model::Crop> {
 /// One of the Animate cards' fields onto an item's motion: a move or a loop
 /// picked by its place in the card's list - none past it - or its length,
 /// or a loop's amount.
-fn set_motion(motion: &mut model::Motion, field: ClipField, value: f64) {
+fn set_motion(motion: &mut model::Motion, field: ClipField, value: f64, clip_len: TickLen) {
     let place = usize::try_from(value.round() as i64).ok();
     let length = |seconds: f64| doc_view::len(seconds.clamp(0.05, 60.0));
     match field {
@@ -459,15 +461,12 @@ fn set_motion(motion: &mut model::Motion, field: ClipField, value: f64) {
                 });
         }
         ClipField::MotionCombo => {
-            let (lap, amount) = motion
-                .combo
-                .as_ref()
-                .map_or((length(2.0), 1.0), |held| (held.lap, held.amount));
+            let amount = motion.combo.as_ref().map_or(1.0, |held| held.amount);
             motion.combo = place
                 .and_then(|place| concat_core::motion::Combo::ALL.get(place))
                 .map(|kind| model::Loop {
                     name: kind.name().to_owned(),
-                    lap,
+                    lap: clip_len,
                     amount,
                 });
         }
@@ -488,7 +487,9 @@ fn set_motion(motion: &mut model::Motion, field: ClipField, value: f64) {
         }
         ClipField::MotionComboSeconds => {
             if let Some(held) = motion.combo.as_mut() {
-                held.lap = length(value);
+                let max_s = doc_view::len_secs(clip_len);
+                let min_s = 0.05_f64.min(max_s);
+                held.lap = doc_view::len(value.clamp(min_s, max_s));
             }
         }
         ClipField::MotionComboAmount => {
